@@ -1,6 +1,40 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Head from 'next/head';
 import styles from '../styles/Home.module.css';
+
+const HISTORY_KEY = 'youtube-looper-history';
+const MAX_HISTORY = 20;
+
+function loadHistory() {
+  if (typeof window === 'undefined') return [];
+  try {
+    const stored = localStorage.getItem(HISTORY_KEY);
+    return stored ? JSON.parse(stored) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveHistory(entries) {
+  localStorage.setItem(HISTORY_KEY, JSON.stringify(entries));
+}
+
+function parseMinSec(minutes, seconds) {
+  const m = parseInt(minutes, 10);
+  const s = parseFloat(seconds);
+  if (isNaN(m) || isNaN(s) || m < 0 || s < 0) return NaN;
+  if (s >= 60) return NaN;
+  return m * 60 + s;
+}
+
+function secondsToMinSec(totalSeconds) {
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = Math.round((totalSeconds % 60) * 10) / 10;
+  return {
+    minutes: String(minutes),
+    seconds: seconds % 1 === 0 ? String(Math.floor(seconds)) : seconds.toFixed(1),
+  };
+}
 
 export default function Home() {
   // Hybrid approach: Refs for instant API access + State for UI updates
@@ -22,11 +56,19 @@ export default function Home() {
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [notification, setNotification] = useState(null);
+  const [history, setHistory] = useState([]);
+  const [startMinutes, setStartMinutes] = useState('0');
+  const [startSeconds, setStartSeconds] = useState('0');
+  const [endMinutes, setEndMinutes] = useState('0');
+  const [endSeconds, setEndSeconds] = useState('10');
 
   // Refs for DOM elements
   const videoUrlRef = useRef(null);
-  const startTimeRef = useRef(null);
-  const endTimeRef = useRef(null);
+  const endTimeIsDefaultRef = useRef(true);
+
+  useEffect(() => {
+    setHistory(loadHistory());
+  }, []);
 
   // Load YouTube API immediately (like JavaScript version)
   useEffect(() => {
@@ -144,9 +186,43 @@ export default function Home() {
     return match ? match[1] : null;
   };
 
+  const addToHistory = (url, extractedVideoId) => {
+    const entry = { url, videoId: extractedVideoId, loadedAt: Date.now() };
+    setHistory((prev) => {
+      const updated = [
+        entry,
+        ...prev.filter((item) => item.videoId !== extractedVideoId),
+      ].slice(0, MAX_HISTORY);
+      saveHistory(updated);
+      return updated;
+    });
+  };
+
+  const loadFromHistory = (entry) => {
+    if (videoUrlRef.current) {
+      videoUrlRef.current.value = entry.url;
+    }
+    loadVideo(entry.url);
+  };
+
+  const removeFromHistory = (videoId, e) => {
+    e.stopPropagation();
+    const updated = history.filter((item) => item.videoId !== videoId);
+    setHistory(updated);
+    saveHistory(updated);
+  };
+
+  const clearHistory = () => {
+    setHistory([]);
+    localStorage.removeItem(HISTORY_KEY);
+    showSuccess('History cleared');
+  };
+
   // Load video
-  const loadVideo = () => {
-    const url = videoUrlRef.current.value.trim();
+  const loadVideo = (urlOverride) => {
+    const url = (
+      typeof urlOverride === 'string' ? urlOverride : videoUrlRef.current?.value ?? ''
+    ).trim();
     if (!url) {
       showError('Please enter a YouTube URL');
       return;
@@ -163,6 +239,7 @@ export default function Home() {
     if (playerRef.current && typeof playerRef.current.loadVideoById === 'function') {
       playerRef.current.loadVideoById(extractedVideoId);
       resetCounter();
+      addToHistory(url, extractedVideoId);
       showSuccess('Video loaded successfully!');
     } else {
       showError('Player not ready yet. Please wait a moment and try again.');
@@ -171,17 +248,12 @@ export default function Home() {
 
   // Set loop points
   const setLoopPoints = () => {
-    const start = parseFloat(startTimeRef.current.value);
-    const end = parseFloat(endTimeRef.current.value);
+    const start = parseMinSec(startMinutes, startSeconds);
+    const end = parseMinSec(endMinutes, endSeconds);
     console.log(`🎯 Setting loop points: start=${start}, end=${end}`);
 
     if (isNaN(start) || isNaN(end)) {
-      showError('Please enter valid numbers for start and end times');
-      return;
-    }
-
-    if (start < 0 || end < 0) {
-      showError('Times cannot be negative');
+      showError('Please enter valid minutes and seconds (seconds must be 0–59)');
       return;
     }
 
@@ -298,12 +370,14 @@ export default function Home() {
       const videoDuration = playerRef.current.getDuration();
       setDuration(videoDuration);
       
-      // Set default end time if not already set
-      if (endTimeRef.current && endTimeRef.current.value === '10') {
+      // Set default end time if user hasn't customized it yet
+      if (endTimeIsDefaultRef.current) {
         const newEndTime = Math.min(10, videoDuration);
-        endTimeRef.current.value = newEndTime;
+        const { minutes, seconds } = secondsToMinSec(newEndTime);
+        setEndMinutes(minutes);
+        setEndSeconds(seconds);
         setLoopEnd(newEndTime);
-        loopEndRef.current = newEndTime; // Update ref too!
+        loopEndRef.current = newEndTime;
       }
     }
   };
@@ -335,7 +409,7 @@ export default function Home() {
   useEffect(() => {
     const handleKeyDown = (e) => {
       // Space bar to toggle play/pause
-      if (e.code === 'Space' && e.target.tagName !== 'INPUT') {
+      if (e.code === 'Space' && e.target.tagName !== 'INPUT' && videoId) {
         e.preventDefault();
         // Use ref for instant access with safety check
         if (playerRef.current && typeof playerRef.current.getPlayerState === 'function') {
@@ -349,7 +423,7 @@ export default function Home() {
       }
       
       // L key to toggle looping
-      if (e.code === 'KeyL' && e.target.tagName !== 'INPUT') {
+      if (e.code === 'KeyL' && e.target.tagName !== 'INPUT' && videoId) {
         e.preventDefault();
         if (isLooping) {
           stopLooping();
@@ -363,7 +437,7 @@ export default function Home() {
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isLooping]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isLooping, videoId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Cleanup on unmount
   useEffect(() => {
@@ -373,6 +447,8 @@ export default function Home() {
       }
     };
   }, []);
+
+  const hasVideo = Boolean(videoId);
 
   return (
     <>
@@ -408,7 +484,7 @@ export default function Home() {
                   }}
                 />
                 <button 
-                  onClick={loadVideo}
+                  onClick={() => loadVideo()}
                   className={`${styles.btn} ${styles.btnPrimary}`}
                   disabled={!isPlayerReady}
                 >
@@ -416,61 +492,148 @@ export default function Home() {
                 </button>
               </div>
             </div>
+
+            {history.length > 0 && (
+              <div className={styles.historySection}>
+                <div className={styles.historyHeader}>
+                  <h3>Recent Videos</h3>
+                  <button
+                    type="button"
+                    onClick={clearHistory}
+                    className={`${styles.btn} ${styles.btnOutline} ${styles.btnSmall}`}
+                  >
+                    Clear History
+                  </button>
+                </div>
+                <ul className={styles.historyList}>
+                  {history.map((entry) => (
+                    <li key={entry.videoId}>
+                      <button
+                        type="button"
+                        className={styles.historyItem}
+                        onClick={() => loadFromHistory(entry)}
+                        title={entry.url}
+                      >
+                        <span className={styles.historyVideoId}>{entry.videoId}</span>
+                        <span className={styles.historyUrl}>{entry.url}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.historyRemove}
+                        onClick={(e) => removeFromHistory(entry.videoId, e)}
+                        aria-label="Remove from history"
+                      >
+                        ×
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
 
           {/* Video Player Section */}
-          <div className={styles.videoSection} style={{ display: videoId ? 'block' : 'none' }}>
+          <div className={styles.videoSection}>
             <div className={styles.videoContainer}>
               <div id="player"></div>
+              {!hasVideo && (
+                <div className={styles.playerPlaceholder}>
+                  <p>Enter a YouTube link above to load a video</p>
+                </div>
+              )}
             </div>
 
             {/* Loop Controls */}
-            <div className={styles.loopControls}>
+            <div className={`${styles.loopControls} ${!hasVideo ? styles.controlsDisabled : ''}`}>
               <div className={styles.loopSettings}>
                 <h3>Loop Settings</h3>
                 <div className={styles.timeInputs}>
                   <div className={styles.timeInputGroup}>
-                    <label htmlFor="startTime">Start Time (seconds):</label>
-                    <input 
-                      type="number" 
-                      id="startTime" 
-                      ref={startTimeRef}
-                      min="0" 
-                      step="0.1" 
-                      defaultValue="0" 
-                    />
+                    <label>Start Time</label>
+                    <div className={styles.minSecRow}>
+                      <div className={styles.minSecField}>
+                        <input
+                          type="number"
+                          id="startMinutes"
+                          min="0"
+                          step="1"
+                          value={startMinutes}
+                          disabled={!hasVideo || isLooping}
+                          onChange={(e) => setStartMinutes(e.target.value)}
+                        />
+                        <span>min</span>
+                      </div>
+                      <div className={styles.minSecField}>
+                        <input
+                          type="number"
+                          id="startSeconds"
+                          min="0"
+                          max="59.9"
+                          step="0.1"
+                          value={startSeconds}
+                          disabled={!hasVideo || isLooping}
+                          onChange={(e) => setStartSeconds(e.target.value)}
+                        />
+                        <span>sec</span>
+                      </div>
+                    </div>
                   </div>
                   <div className={styles.timeInputGroup}>
-                    <label htmlFor="endTime">End Time (seconds):</label>
-                    <input 
-                      type="number" 
-                      id="endTime" 
-                      ref={endTimeRef}
-                      min="0" 
-                      step="0.1" 
-                      defaultValue="10" 
-                    />
+                    <label>End Time</label>
+                    <div className={styles.minSecRow}>
+                      <div className={styles.minSecField}>
+                        <input
+                          type="number"
+                          id="endMinutes"
+                          min="0"
+                          step="1"
+                          value={endMinutes}
+                          disabled={!hasVideo || isLooping}
+                          onChange={(e) => {
+                            endTimeIsDefaultRef.current = false;
+                            setEndMinutes(e.target.value);
+                          }}
+                        />
+                        <span>min</span>
+                      </div>
+                      <div className={styles.minSecField}>
+                        <input
+                          type="number"
+                          id="endSeconds"
+                          min="0"
+                          max="59.9"
+                          step="0.1"
+                          value={endSeconds}
+                          disabled={!hasVideo || isLooping}
+                          onChange={(e) => {
+                            endTimeIsDefaultRef.current = false;
+                            setEndSeconds(e.target.value);
+                          }}
+                        />
+                        <span>sec</span>
+                      </div>
+                    </div>
                   </div>
                 </div>
                 <div className={styles.loopActions}>
                   <button 
                     onClick={setLoopPoints}
                     className={`${styles.btn} ${styles.btnSecondary}`}
-                    disabled={isLooping}
+                    disabled={!hasVideo || isLooping}
                   >
                     Set Loop Points
                   </button>
                   <button 
                     onClick={startLooping}
                     className={`${styles.btn} ${styles.btnSuccess}`}
-                    disabled={isLooping}
+                    disabled={!hasVideo || isLooping}
                   >
                     Start Looping
                   </button>
                   <button 
                     onClick={stopLooping}
                     className={`${styles.btn} ${styles.btnDanger}`}
-                    disabled={!isLooping}
+                    disabled={!hasVideo || !isLooping}
                   >
                     Stop Looping
                   </button>
@@ -487,6 +650,7 @@ export default function Home() {
                 <button 
                   onClick={resetCounter}
                   className={`${styles.btn} ${styles.btnOutline}`}
+                  disabled={!hasVideo}
                 >
                   Reset Counter
                 </button>
@@ -494,7 +658,7 @@ export default function Home() {
             </div>
 
             {/* Video Info */}
-            <div className={styles.videoInfo}>
+            <div className={`${styles.videoInfo} ${!hasVideo ? styles.controlsDisabled : ''}`}>
               <div className={styles.currentTimeDisplay}>
                 <span>Current Time: </span>
                 <span>{formatTime(currentTime)}</span>
@@ -510,8 +674,8 @@ export default function Home() {
           <div className={styles.instructions}>
             <h3>How to use:</h3>
             <ol>
-              <li>Paste a YouTube video URL and click &quot;Load Video&quot;</li>
-              <li>Set your desired start and end times for the loop</li>
+              <li>Paste a YouTube video URL and click &quot;Load Video&quot; — it&apos;s saved to your recent history</li>
+              <li>Set start and end times using minutes and seconds</li>
               <li>Click &quot;Set Loop Points&quot; to confirm your selection</li>
               <li>Click &quot;Start Looping&quot; to begin the repetition</li>
               <li>Watch the counter track how many times the section has repeated</li>

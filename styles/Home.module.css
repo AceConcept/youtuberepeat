@@ -142,10 +142,36 @@
 }
 
 .videoContainer {
+    position: relative;
     margin-bottom: 30px;
     border-radius: 15px;
     overflow: hidden;
     box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+}
+
+.playerPlaceholder {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #1a1a1a;
+    color: #aaa;
+    font-size: 1rem;
+    text-align: center;
+    padding: 20px;
+    pointer-events: none;
+}
+
+.controlsDisabled {
+    opacity: 0.5;
+    pointer-events: none;
+}
+
+.timeInputGroup input:disabled {
+    background: #f1f3f5;
+    cursor: not-allowed;
 }
 
 .loopControls {
@@ -198,6 +224,123 @@
 .timeInputGroup input:focus {
     outline: none;
     border-color: #667eea;
+}
+
+.minSecRow {
+    display: flex;
+    gap: 12px;
+}
+
+.minSecField {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1;
+}
+
+.minSecField input {
+    flex: 1;
+    min-width: 0;
+}
+
+.minSecField span {
+    font-size: 0.85rem;
+    color: #6c757d;
+    font-weight: 500;
+    flex-shrink: 0;
+}
+
+.historySection {
+    margin-top: 20px;
+    padding-top: 20px;
+    border-top: 1px solid #e9ecef;
+}
+
+.historyHeader {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+}
+
+.historyHeader h3 {
+    font-size: 1rem;
+    font-weight: 600;
+    color: #495057;
+}
+
+.btnSmall {
+    padding: 6px 12px;
+    font-size: 0.85rem;
+}
+
+.historyList {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 200px;
+    overflow-y: auto;
+}
+
+.historyList li {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+}
+
+.historyItem {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 10px 14px;
+    background: #f8f9fa;
+    border: 1px solid #e9ecef;
+    border-radius: 8px;
+    cursor: pointer;
+    text-align: left;
+    transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.historyItem:hover {
+    border-color: #667eea;
+    background: #eef1ff;
+}
+
+.historyVideoId {
+    font-weight: 600;
+    font-size: 0.85rem;
+    color: #667eea;
+}
+
+.historyUrl {
+    font-size: 0.8rem;
+    color: #6c757d;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
+}
+
+.historyRemove {
+    flex-shrink: 0;
+    width: 36px;
+    border: 1px solid #e9ecef;
+    border-radius: 8px;
+    background: #fff;
+    color: #6c757d;
+    font-size: 1.25rem;
+    line-height: 1;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.historyRemove:hover {
+    border-color: #dc3545;
+    color: #dc3545;
+    background: #fff5f5;
 }
 
 .loopActions {
@@ -319,6 +462,11 @@
     .urlInputContainer {
         flex-direction: column;
         align-items: stretch;
+    }
+
+    .minSecRow {
+        flex-direction: column;
+        gap: 8px;
     }
     
     .loopControls {
