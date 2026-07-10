@@ -623,18 +623,11 @@ export default function Home() {
                     Set Loop Points
                   </button>
                   <button 
-                    onClick={startLooping}
-                    className={`${styles.btn} ${styles.btnSuccess}`}
-                    disabled={!hasVideo || isLooping}
+                    onClick={isLooping ? stopLooping : startLooping}
+                    className={`${styles.btn} ${isLooping ? styles.btnDanger : styles.btnSuccess}`}
+                    disabled={!hasVideo}
                   >
-                    Start Looping
-                  </button>
-                  <button 
-                    onClick={stopLooping}
-                    className={`${styles.btn} ${styles.btnDanger}`}
-                    disabled={!hasVideo || !isLooping}
-                  >
-                    Stop Looping
+                    {isLooping ? 'Stop Looping' : 'Start Looping'}
                   </button>
                 </div>
               </div>
@@ -676,7 +669,7 @@ export default function Home() {
               <li>Paste a YouTube video URL and click &quot;Load Video&quot; — it&apos;s saved to your recent history</li>
               <li>Set start and end times using minutes and seconds</li>
               <li>Click &quot;Set Loop Points&quot; to confirm your selection</li>
-              <li>Click &quot;Start Looping&quot; to begin the repetition</li>
+              <li>Click &quot;Start Looping&quot; to begin (same button stops the loop)</li>
               <li>Watch the counter track how many times the section has repeated</li>
             </ol>
           </div>
